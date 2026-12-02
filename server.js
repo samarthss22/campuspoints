@@ -84,6 +84,23 @@ app.post("/api/activities/:id/withdraw",need("student"),h((req,res)=>{const r=ru
 app.get("/api/evidence/:id",need(),h((req,res)=>{const u=req.user,a=one("SELECT a.ev_file,a.ev_type,a.student_id,s.counsellor_id cid FROM activities a JOIN users s ON s.id=a.student_id WHERE a.id=?",+req.params.id);
  if(!a||!a.ev_file||!(u.role==="admin"||(u.role==="student"&&a.student_id===u.id)||(u.role==="faculty"&&a.cid===u.id)))bad("Evidence not found.",404);
  res.set({"Content-Type":a.ev_type,"Content-Disposition":"inline","Content-Security-Policy":"sandbox","Cache-Control":"private, no-store"});res.sendFile(path.join(UP,a.ev_file))}));
+// ---- faculty: profile update ----
+app.patch("/api/faculty/profile",need("faculty"),h((req,res)=>{const b=req.body||{},n=String(b.name||"").trim(),p=String(b.phone||"").trim();
+ if(n.length<2||n.length>80)bad("Enter your full name.");if(p&&!/^[0-9+ ]{6,15}$/.test(p))bad("Enter a valid phone number.");
+ run("UPDATE users SET name=?,phone=? WHERE id=?",n,p,req.user.id);log(req.user,"Updated profile","");res.json({ok:1})}));
+// ---- faculty: single student detail (faculty sees only own students) ----
+app.get("/api/student/:id",need("faculty","admin"),h((req,res)=>{const u=req.user,sid=+req.params.id;
+ const s=one("SELECT id,login_id,name,branch,adm,adm_year,grad_year,phone,counsellor_id FROM users WHERE id=? AND role='student'",sid);
+ if(!s)bad("Student not found.",404);
+ if(u.role==="faculty"&&s.counsellor_id!==u.id)bad("You can only view your own students.",403);
+ const st=stats(sid),req_pts=+one("SELECT v FROM settings WHERE k=?","req_"+s.adm).v;
+ const acts=q("SELECT id,title,cat,date,claimed,approved,status,feedback,ev_type,ev_name FROM activities WHERE student_id=? ORDER BY id DESC",sid);
+ res.json({student:{...s,approved:st.a,pending:st.p,required:req_pts},acts})}));
+// ---- faculty: list their own students with point summaries ----
+app.get("/api/my-students",need("faculty"),h((req,res)=>{const u=req.user;
+ const students=q("SELECT id,login_id,name,branch,adm,adm_year,grad_year,phone FROM users WHERE counsellor_id=? AND role='student' ORDER BY name",u.id);
+ const result=students.map(s=>{const st=stats(s.id);const req_pts=+one("SELECT v FROM settings WHERE k=?","req_"+s.adm).v;return{...s,approved:st.a,pending:st.p,required:req_pts}});
+ res.json(result)}));
 // ---- review: faculty see only their students, admin sees all ----
 app.get("/api/review",need("faculty","admin"),h((req,res)=>{const u=req.user,w=[],p=[];
  if(u.role==="faculty"){w.push("u.counsellor_id=?");p.push(u.id)}

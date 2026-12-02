@@ -46,3 +46,10 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:30px 20px 40px;b
 @media(max-width:620px){.pill nav{display:none}}
 @media print{aside,.noprint{display:none!important}.app{display:block}body{background:#fff;color:#000}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* faculty: my students progress bar */
+.stu-progress{display:flex;align-items:center;gap:8px;min-width:120px}
+.stu-progress .bar{flex:1;height:8px}
+/* faculty profile card */
+.fac-profile-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;padding:14px;background:var(--mb);border-radius:10px}
+.fac-profile-meta dt{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mu);margin-bottom:2px}
+.fac-profile-meta dd{font-size:16px;font-weight:600;margin:0}

@@ -5,7 +5,7 @@ const BADGE=s=>`<span class="bg ${s.split(" ")[0]}">${esc(s)}</span>`,stat=(v,l)
 const STAT=["Submitted","Under Review","Changes Requested","Approved","Rejected","Withdrawn"],PEND=["Submitted","Under Review"];
 let me=null,tab="",q="",fs="",ACTS=[],REV=[];
 const filters=()=>`<div class="row"><input class="grow" id="q" placeholder="Search" aria-label="Search" value="${esc(q)}"><select id="fs" aria-label="Status"><option value="">All statuses</option>${STAT.map(s=>`<option ${fs===s?"selected":""}>${s}</option>`).join("")}</select></div>`;
-const NAV={student:[["dash","Dashboard"],["port","Portfolio"]],faculty:[["rev","Review queue"]]},tabs=()=>me.role==="admin"?Admin.tabs:NAV[me.role];
+const NAV={student:[["dash","Dashboard"],["port","Portfolio"]],faculty:[["rev","Review queue"],["stu","My Students"],["prof","My Profile"]]},tabs=()=>me.role==="admin"?Admin.tabs:NAV[me.role];
 // ---------- public pages ----------
 const shell=b=>`<div class="hero"><div class="pill">${LOGO}<a class="btn s l" href="#/">Home</a></div>${SCENE}<div class="hc" style="margin:auto;padding:24px 16px">${b}</div></div>`;
 const land=()=>`<div class="hero"><div class="pill">${LOGO}<a class="btn s p" href="#/login">Sign in</a></div>${SCENE}<div class="hc"><h1>Activity points, verified.</h1><p>Submit your activities, get them reviewed by your counsellor, and track progress to your target.</p><a class="btn p" href="#/login">Student sign in</a> <a class="btn l" href="#/staff">Teacher sign in</a> <a class="btn l" href="#/register">Create account</a></div></div><div class="sec"><h2>One place for every role</h2><div class="three"><div class="card"><h2 style="font-size:24px">Students</h2><p class="mu">Upload certificates, follow each submission, and see which points are approved.</p></div><div class="card"><h2 style="font-size:24px">Counsellors</h2><p class="mu">Review the students assigned to you and view their evidence.</p></div><div class="card"><h2 style="font-size:24px">Administrators</h2><p class="mu">See every record, set the rules, and read the audit log.</p></div></div></div><footer>CampusPoints is a proposed system and not an official college service.</footer>`;
@@ -21,8 +21,8 @@ async function route(){const h=location.hash.replace(/^#\/?/,"");
   if(!tabs().some(t=>t[0]===tab))tab=tabs()[0][0];await view()}
  else{document.body.classList.remove("in");$("#pub").innerHTML=await(PAGES[h]||land)();scrollTo(0,0)}}
 async function view(){$("#nav").innerHTML=tabs().map(([k,l])=>`<button class="nav ${tab===k?"on":""}" data-tab="${k}">${l}</button>`).join("");
- try{let h;if(me.role==="student")h=await student();else if(me.role==="faculty"||tab==="act")h=await reviewPage();else h=await Admin.render(tab);
-  $("#m").innerHTML=h;if(me.role!=="student"&&(me.role==="faculty"||tab==="act"))await loadReview();if(me.role==="admin"&&tab==="stu")await Admin.fillStu()}
+ try{let h;if(me.role==="student")h=await student();else if(me.role==="faculty"){if(tab==="stu")h=await facStudentsPage();else if(tab==="prof")h=await facProfilePage();else h=await reviewPage()}else h=await Admin.render(tab);
+  $("#m").innerHTML=h;if(me.role==="faculty"&&tab==="rev")await loadReview();if(me.role==="admin"&&(tab==="act"))await loadReview();if(me.role==="admin"&&tab==="stu")await Admin.fillStu()}
  catch(e){$("#m").innerHTML=`<div class="card empty">${esc(e.message)}</div>`}}
 // ---------- student ----------
 const actTable=l=>l.length?`<div class="tw"><table><thead><tr><th>Activity</th><th>Date</th><th>Claimed</th><th>Approved</th><th>Status</th><th>Feedback</th></tr></thead><tbody>${l.map(a=>`<tr><td><b>${esc(a.title)}</b><div class="mu">${esc(a.cat)}</div></td><td>${esc(a.date)}</td><td>${a.claimed}</td><td>${a.status==="Approved"?a.approved:"–"}</td><td>${BADGE(a.status)}</td><td><span class="mu">${esc(a.feedback)||"–"}</span>${["Submitted","Changes Requested"].includes(a.status)?` <button class="btn s d" data-wd="${a.id}">Withdraw</button>`:""}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">No activities match. Clear the filters or submit a new activity.</div>';
@@ -37,6 +37,74 @@ const reviewPage=async()=>`<h1>${me.role==="admin"?"All activities":"Review queu
 async function loadReview(){REV=await api("GET",`/review?status=${encodeURIComponent(fs)}&q=${encodeURIComponent(q)}`);$("#tbl").innerHTML=REV.length?`<div class="tw"><table><thead><tr><th>Student</th><th>Activity</th><th>Date</th><th>Claimed</th><th>Approved</th><th>Status</th><th>Action</th></tr></thead><tbody>${REV.map(a=>`<tr><td>${esc(a.sname)}<div class="mu">${esc(a.usn)}${me.role==="admin"?" · "+esc(a.counsellor||"unassigned"):""}</div></td><td><b>${esc(a.title)}</b><div class="mu">${esc(a.cat)}</div></td><td>${esc(a.date)}</td><td>${a.claimed}</td><td>${a.status==="Approved"?a.approved:"–"}</td><td>${BADGE(a.status)}</td><td>${PEND.includes(a.status)?`<button class="btn s p" data-rev="${a.id}">Review</button>`:`<button class="btn s" data-rev="${a.id}">View</button>`}</td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">No submissions match.</div>'}
 function revDlg(id){const a=REV.find(x=>x.id==id),d=$("#dlg"),pend=PEND.includes(a.status),ev=!a.ev_type?'<p class="mu">No evidence attached.</p>':`<div style="margin:10px 0"><b style="font-size:13px">Evidence: ${esc(a.ev_name)}</b>${a.ev_type.startsWith("image/")?`<img alt="Evidence uploaded by the student" src="/api/evidence/${a.id}" style="display:block;max-width:100%;max-height:260px;margin-top:6px;border:1px solid var(--bd);border-radius:8px">`:""}<div class="row" style="margin:8px 0 0"><a class="btn s" target="_blank" rel="noopener" href="/api/evidence/${a.id}">Open in new tab</a></div></div>`;
  d.innerHTML=`<h2>${esc(a.title)}</h2><p class="mu">${esc(a.sname)} · ${esc(a.cat)} · claimed ${a.claimed}</p>${ev}${pend?`<label for="ap">Points to award</label><input id="ap" type="number" min="0" value="${a.claimed}"><label for="cm">Comment (required to reject or request changes)</label><textarea id="cm" rows="3"></textarea><div class="err" id="e" role="alert"></div><div class="row" style="justify-content:flex-end;margin:12px 0 0"><button class="btn" data-x>Cancel</button><button class="btn" data-dec="Changes Requested">Request changes</button><button class="btn d" data-dec="Rejected">Reject</button><button class="btn g" data-dec="Approved">Approve</button></div>`:`<p>${BADGE(a.status)} <span class="mu">${esc(a.feedback)}</span></p><div class="row" style="justify-content:flex-end"><button class="btn" data-x>Close</button></div>`}`;d.dataset.id=id;d.showModal()}
+// ---------- faculty: my students ----------
+async function facStudentsPage(){
+  const students=await api("GET","/my-students");
+  const rows=students.length?`<div class="tw"><table><thead><tr><th>Name</th><th>USN</th><th>Branch</th><th>Admission</th><th>Required</th><th>Approved</th><th>Pending</th><th>Progress</th></tr></thead><tbody>${students.map(s=>{
+    const pct=Math.min(100,Math.round(s.approved/s.required*100));
+    const met=s.approved>=s.required;
+    return`<tr><td><button class="btn-link" data-sid="${s.id}"><b>${esc(s.name)}</b></button>${s.phone?`<div class="mu">${esc(s.phone)}</div>`:""}</td><td class="mu">${esc(s.login_id)}</td><td class="mu">${esc(s.branch||"—")}</td><td class="mu">${s.adm==="regular"?"Regular":"Lateral"}</td><td>${s.required}</td><td><b style="color:var(--ok)">${s.approved}</b></td><td><span style="color:var(--in)">${s.pending}</span></td><td><div style="display:flex;align-items:center;gap:8px;min-width:120px"><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><span class="mu" style="white-space:nowrap">${pct}%${met?" ✓":""}</span></div></td></tr>`}).join("")}</tbody></table></div>`:'<div class="empty">No students are assigned to you yet.</div>';
+  const total=students.length,met=students.filter(s=>s.approved>=s.required).length,totalApproved=students.reduce((a,s)=>a+s.approved,0);
+  return`<h1>My Students</h1><p class="sub">${esc(me.name)} · ${total} student${total!==1?"s":""} assigned to you</p>
+<div class="cards" style="margin-bottom:16px">${stat(total,"Total students")}${stat(met,"Met target")}${stat(total-met,"Yet to meet")}${stat(totalApproved,"Total approved pts")}</div>
+<div class="card">${rows}</div>`}
+// ---------- faculty: profile ----------
+async function facProfilePage(){
+  const u=me;
+  return`<h1>My Profile</h1><p class="sub">Manage your account details.</p>
+<div class="card" style="max-width:520px">
+  <h2>Account information</h2>
+  <div class="pf-info" style="margin-bottom:20px">
+    <div class="two" style="margin-bottom:12px">
+      <div><span class="mu" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Teacher ID</span><div style="font-size:18px;font-weight:700;margin-top:2px">${esc(u.login_id)}</div></div>
+      <div><span class="mu" style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">Role</span><div style="margin-top:2px"><span class="bg Submitted">Faculty</span></div></div>
+    </div>
+  </div>
+  <h2>Edit details</h2>
+  <form id="fpf" class="two">
+    <div><label for="fpn">Full name</label><input id="fpn" maxlength="80" value="${esc(u.name)}"></div>
+    <div><label for="fpp">Phone</label><input id="fpp" maxlength="15" inputmode="tel" value="${esc(u.phone||"")}"></div>
+    <div><button class="btn p">Save details</button></div>
+  </form>
+</div>`}
+// ---------- faculty: student detail modal ----------
+async function stuDlg(sid){
+  const d=$(``#dlg``);
+  d.innerHTML=`<p class="mu" style="margin:0">Loading…</p>`;d.showModal();
+  let data;
+  try{data=await api("GET","/student/"+sid)}catch(x){d.innerHTML=`<p style="color:var(--er)">${esc(x.message)}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-x>Close</button></div>`;return}
+  const {student:s,acts}=data;
+  const pct=Math.min(100,Math.round(s.approved/s.required*100));
+  const met=s.approved>=s.required;
+  // status breakdown counts
+  const byStatus={};STAT.forEach(st=>{byStatus[st]=acts.filter(a=>a.status===st).length});
+  const statusChips=STAT.filter(st=>byStatus[st]>0).map(st=>`${BADGE(st)} <span class="mu" style="font-size:12px">${byStatus[st]}</span>`).join(" ");
+  // activities table rows
+  const actRows=acts.length?`<div class="tw" style="margin-top:14px"><table><thead><tr><th>Activity</th><th>Category</th><th>Date</th><th>Claimed</th><th>Approved</th><th>Status</th><th>Feedback</th>${me.role==="faculty"?`<th>Evidence</th>`:"" }</tr></thead><tbody>${acts.map(a=>`<tr><td><b>${esc(a.title)}</b></td><td class="mu">${esc(a.cat)}</td><td>${esc(a.date)}</td><td>${a.claimed}</td><td>${a.status==="Approved"?`<b style="color:var(--ok)">${a.approved}</b>`:"–"}</td><td>${BADGE(a.status)}</td><td><span class="mu">${esc(a.feedback)||"–"}</span></td>${me.role==="faculty"&&a.ev_type?`<td><a class="btn s" href="/api/evidence/${a.id}" target="_blank" rel="noopener">View</a></td>`:`<td class="mu">—</td>`}</tr>`).join("")}</tbody></table></div>`:`<div class="empty">No activities submitted yet.</div>`;
+  d.innerHTML=`
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:4px">
+  <div>
+    <h2 style="margin:0">${esc(s.name)}</h2>
+    <p class="mu" style="margin:4px 0 0">${esc(s.login_id)} · ${esc(s.branch||"—")} · ${s.adm==="regular"?"Regular":"Lateral entry"}</p>
+  </div>
+  <button class="btn s" data-x aria-label="Close">✕</button>
+</div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0">
+  <div class="card stat" style="padding:12px"><b>${s.required}</b><span>Required</span></div>
+  <div class="card stat" style="padding:12px"><b style="color:var(--ok)">${s.approved}</b><span>Approved</span></div>
+  <div class="card stat" style="padding:12px"><b style="color:var(--in)">${s.pending}</b><span>Pending</span></div>
+  <div class="card stat" style="padding:12px"><b>${Math.max(0,s.required-s.approved)}</b><span>Remaining</span></div>
+</div>
+<div style="margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span style="font-size:13px;font-weight:600">Progress toward target</span><span style="font-size:13px;font-weight:600">${pct}%${met?" ✓":""}</span></div>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+</div>
+<div style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:12px;font-weight:600;color:var(--mu)">Submissions:</span>${statusChips||`<span class="mu" style="font-size:12px">None</span>`}</div>
+<h2 style="margin:0 0 4px">All submitted activities</h2>
+${actRows}
+<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-x>Close</button></div>`;
+  d.dataset.id="";
+}
 // ---------- events ----------
 document.addEventListener("click",async e=>{const t=e.target,g=a=>t.closest(`[${a}]`);try{
  if(g("data-tab")){tab=g("data-tab").dataset.tab;q=fs="";await view()}
@@ -58,6 +126,7 @@ document.addEventListener("submit",async e=>{const f=e.target.id,v=i=>$("#"+i).v
  if(f==="rf"){if($("#rp").value!==$("#rq").value)return fail("#re",{message:"Passwords do not match."});
   try{await api("POST","/register",{id:v("ru"),name:v("rn"),branch:v("rb"),adm:$("#ra").value,counsellor:$("#rc").value,password:$("#rp").value});location.hash="#/login";toast("Account created. Sign in with your USN.")}catch(x){fail("#re",x)}}
  if(f==="pf")try{await api("PATCH","/profile",{name:v("pn"),phone:v("pp")});toast("Details saved");await view()}catch(x){toast(x.message)}
+ if(f==="fpf")try{await api("PATCH","/faculty/profile",{name:v("fpn"),phone:v("fpp")});toast("Profile updated");me=(await api("GET","/me")).user;await view()}catch(x){toast(x.message)}
  if(f==="af"){const file=$("#f").files[0];if(!file)return fail("#e",{message:"Attach evidence before submitting."});if(file.size>5242880)return fail("#e",{message:"Evidence must be 5 MB or smaller."});
   const rd=new FileReader();rd.onload=async()=>{try{await api("POST","/activities",{title:v("t"),cat:$("#c").value,date:$("#d").value,claimed:+v("p"),file:{name:file.name,data:rd.result.split(",")[1]}});$("#dlg").close();toast("Submitted for review");await view()}catch(x){fail("#e",x)}};rd.readAsDataURL(file)}});
 addEventListener("hashchange",route);route();
